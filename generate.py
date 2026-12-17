@@ -104,10 +104,13 @@ def healpix(name: str, times: pd.DatetimeIndex, frequency: str, nside: int) -> x
                 (),
                 0,
                 {
+                    # CF's HEALPix grid mapping, as grid-doctor writes it
                     "grid_mapping_name": "healpix",
+                    "refinement_level": int(np.log2(nside)),
+                    "indexing_scheme": "nested",
+                    # older spellings, for tools that read them
                     "healpix_nside": nside,
                     "healpix_order": "nest",
-                    "refinement_level": int(np.log2(nside)),
                 },
             ),
         },
@@ -116,9 +119,39 @@ def healpix(name: str, times: pd.DatetimeIndex, frequency: str, nside: int) -> x
     return ds
 
 
+def unstructured(name: str, times: pd.DatetimeIndex, frequency: str, nside: int) -> xr.Dataset:
+    """An unstructured grid with ICON's names: cells (here the quadrilaterals
+    of a HEALPix grid, listed in a shuffled order), ``clon``/``clat`` in
+    radians and their ``clon_vertices``/``clat_vertices``; no grid mapping."""
+    rng = np.random.default_rng(SEED + 2)
+    cells = rng.permutation(healpy.nside2npix(nside))
+    lon, lat = healpy.pix2ang(nside, cells, nest=True, lonlat=True)
+    corners = healpy.boundaries(nside, cells, step=1, nest=True)  # (cells, 3, 4)
+    v_lon, v_lat = healpy.vec2ang(np.moveaxis(corners, 1, -1).reshape(-1, 3), lonlat=True)
+    v_lon, v_lat = v_lon.reshape(-1, 4), v_lat.reshape(-1, 4)
+    make = temperature if name == "tas" else precipitation
+    data = variable(name, make(lat, lon, times), ("time", "ncells"))
+    data.attrs["CDI_grid_type"] = "unstructured"
+    data.attrs["coordinates"] = "clat clon"
+    radians = {"units": "radian"}
+    return xr.Dataset(
+        {
+            name: data,
+            "clon_vertices": (("ncells", "vertices"), np.deg2rad(v_lon), radians),
+            "clat_vertices": (("ncells", "vertices"), np.deg2rad(v_lat), radians),
+        },
+        coords={
+            "time": times,
+            "clon": ("ncells", np.deg2rad(lon), {**radians, "standard_name": "longitude", "bounds": "clon_vertices"}),
+            "clat": ("ncells", np.deg2rad(lat), {**radians, "standard_name": "latitude", "bounds": "clat_vertices"}),
+        },
+        attrs={**ATTRS, "frequency": frequency, "grid": "unstructured (ICON-style names)"},
+    )
+
+
 def write(ds: xr.Dataset, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    encoding = {name: ENCODING for name in ds.data_vars}
+    encoding = {name: ENCODING for name in ds.data_vars if name in VARIABLES}
     encoding["time"] = {"units": "hours since 2000-01-01", "calendar": "standard"}
     ds.to_netcdf(path, encoding=encoding)
     print(f"{path.relative_to(HERE)}: {path.stat().st_size // 1024} kB")
@@ -132,6 +165,7 @@ def main() -> None:
     write(healpix("tas", monthly, "mon", 8), HERE / "healpix" / "tas_mon_2000_nside8.nc")
     write(healpix("tas", monthly, "mon", 32), HERE / "healpix" / "tas_mon_2000_nside32.nc")
     write(healpix("pr", daily, "day", 16), HERE / "healpix" / "pr_day_2000-01_nside16.nc")
+    write(unstructured("tas", monthly, "mon", 8), HERE / "unstructured" / "tas_mon_2000_icon-style.nc")
 
 
 if __name__ == "__main__":

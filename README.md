@@ -12,10 +12,18 @@ cycle, a precipitation with wet tropics, plus some noise.
 | `healpix/tas_mon_2000_nside8.nc` | tas | HEALPix nside 8 (768 cells) | 12 months |
 | `healpix/tas_mon_2000_nside32.nc` | tas | HEALPix nside 32 (12288 cells) | 12 months |
 | `healpix/pr_day_2000-01_nside16.nc` | pr | HEALPix nside 16 (3072 cells) | 31 days |
+| `unstructured/tas_mon_2000_icon-style.nc` | tas | unstructured, 768 cells, ICON's names | 12 months |
 
-HEALPix files use nested ordering, with a CF-style grid mapping
-(`crs`: `grid_mapping_name = "healpix"`, `healpix_nside`,
-`healpix_order = "nest"`) and the cells' `lat`/`lon` as coordinates.
+HEALPix files use nested ordering, with CF's HEALPix grid mapping as
+[grid-doctor](https://github.com/freva-org/grid-doctor) writes it (`crs`:
+`grid_mapping_name = "healpix"`, `refinement_level`, `indexing_scheme =
+"nested"`; also the older `healpix_nside`, `healpix_order`) and the
+cells' `lat`/`lon` as coordinates.
+
+The unstructured file has no grid mapping, like ICON output: cells on a
+`ncells` dimension in a shuffled order, `clon`/`clat` in radians with
+their corners in `clon_vertices`/`clat_vertices` (each cell is one of a
+HEALPix grid's quadrilaterals, but nothing says so).
 
 ## Using it in a tool's tests
 
